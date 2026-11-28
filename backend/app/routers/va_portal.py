@@ -31,6 +31,7 @@ from app.services.package_overrides import effective_package_amount, load_overri
 from app.services.va_rates import (
     approved_rate_amounts,
     combine_period_pay,
+    RATE_NOT_APPROVED_MESSAGE,
     get_approved_rate,
     own_month_pay,
     package_flats_for_period,
@@ -258,8 +259,11 @@ def update_my_work_log(log_id: UUID, body: VAWorkLogUpdate, current: Annotated[C
             detail="This entry is in an approved timesheet and is locked. Add a new late entry instead — it will roll to the next payroll.",
         )
     data = body.model_dump(exclude_unset=True)
-    for key in ("entry_mode", "duration_hours", "duration_minutes", "start_time", "end_time"):
+    for key in ("entry_mode", "duration_hours", "duration_minutes", "start_time", "end_time", "va_rate", "va_pay", "hourly_rate", "status"):
         data.pop(key, None)
+    timing_fields = body.model_fields_set & {"entry_mode", "start_time", "end_time", "duration_hours", "duration_minutes", "work_date"}
+    if timing_fields and get_approved_rate(db, current.va_id, data.get("client_id", log.client_id)) is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=RATE_NOT_APPROVED_MESSAGE)
     if is_va(current) and ("client_id" in data or "project_id" in data):
         ensure_va_scope(
             db,

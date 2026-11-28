@@ -1101,6 +1101,8 @@ class PayrollEntry(BaseModel):
     entry_mode: str = "range"
     start_time: str | None = None
     end_time: str | None = None
+    # Admin only. Omitted for Project Managers, same as rate and pay.
+    rate_warning: str | None = None
 
 
 class PayrollBreakdown(BaseModel):
@@ -1479,7 +1481,7 @@ class SettingsResponse(BaseModel):
     hide_pricing: bool = True
     booking_url: str = ""
     booking_hide_pricing: bool = True
-    default_va_hourly_rate: Decimal = Decimal("75.00")
+    default_va_hourly_rate: Decimal = Decimal("3.00")
     usd_php_rate: Decimal | None = None
     resend_api_key: str = ""
     resend_from_email: str = "onboarding@resend.dev"
@@ -1537,4 +1539,4 @@ class DisplaySettingsResponse(BaseModel):
     hide_pricing: bool = True
     booking_url: str = ""
     booking_hide_pricing: bool = True
-    default_va_hourly_rate: Decimal = Decimal("75.00")
+    default_va_hourly_rate: Decimal = Decimal("3.00")

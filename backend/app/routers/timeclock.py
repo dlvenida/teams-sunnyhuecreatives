@@ -14,7 +14,6 @@ from app.models import (
     ClockStatus,
     CorrectionRequestStatus,
     Project,
-    SystemSetting,
     Task,
     TaskComment,
     TaskStatus,
@@ -135,16 +134,6 @@ def _active_entry(db: Session, va_id: UUID):
     )
 
 
-def _default_rate(db: Session) -> Decimal:
-    row = db.query(SystemSetting).filter(SystemSetting.key == "company").first()
-    if row and row.value and row.value.get("default_va_hourly_rate"):
-        try:
-            return Decimal(str(row.value["default_va_hourly_rate"]))
-        except Exception:
-            pass
-    return Decimal("75.00")
-
-
 def _va_timezone(db: Session, va_id: UUID) -> ZoneInfo:
     from app.models import VA
 
@@ -239,6 +228,10 @@ def clock_out(body: ClockOutRequest, current: Annotated[CurrentUser, Depends(req
             raise HTTPException(400, "Add a task name before clocking out. It is typed by you and is not filled in from My Task.")
         if not description:
             raise HTTPException(400, "Describe what you worked on before clocking out.")
+        from app.services.va_rates import RATE_NOT_APPROVED_MESSAGE, get_approved_rate
+        if get_approved_rate(db, current.va_id, entry.client_id) is None:
+            # Leave the open session alone so the clocked time is not dropped and is not paid at a default.
+            raise HTTPException(400, RATE_NOT_APPROVED_MESSAGE)
     if comment and not entry.task_id:
         raise HTTPException(400, "Choose My Task before posting a comment on the task thread.")
     now = datetime.now(timezone.utc)

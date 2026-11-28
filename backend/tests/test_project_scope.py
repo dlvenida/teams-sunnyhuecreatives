@@ -64,9 +64,10 @@ class ScopeRuleTests(unittest.TestCase):
 
 class DatabaseScopeTests(unittest.TestCase):
     def test_va_cannot_create_projects_or_log_outside_scope_and_task_creates_no_time_entry(self):
+        from datetime import datetime, timezone
         from app.database import SessionLocal
         from app.deps import CurrentUser
-        from app.models import Client, ClientVARole, Project, Task, User, VA, WorkLog, WorkLogStatus
+        from app.models import Client, ClientVARole, Currency, PayType, Project, RateStatus, Task, User, VA, VARate, WorkLog, WorkLogStatus
         from app.routers.projects import create_project
         from app.routers.tasks import create_task
         from app.routers.va_portal import list_clients_for_va, submit_work_log
@@ -90,6 +91,15 @@ class DatabaseScopeTests(unittest.TestCase):
             db.add_all([project, outsider])
             db.flush()
             db.add(ClientVARole(client_id=mine.id, va_id=va.id, role="General VA"))
+            db.add(VARate(
+                va_id=va.id,
+                client_id=mine.id,
+                pay_type=PayType.hourly,
+                currency=Currency.USD,
+                amount=Decimal("4.50"),
+                status=RateStatus.approved,
+                reviewed_at=datetime.now(timezone.utc),
+            ))
             db.commit()
             va_current = CurrentUser(user=va_user, va_id=va.id)
             admin_current = CurrentUser(user=admin, va_id=None)
@@ -143,7 +153,9 @@ class DatabaseScopeTests(unittest.TestCase):
             )
             self.assertEqual(ok.task_name, "Created 5 graphics and revised 2 carousel slides")
             self.assertNotEqual(ok.task_name, task.title)
+            self.assertEqual(ok.va_rate, Decimal("4.50"))
             db.query(WorkLog).filter(WorkLog.id == ok.id).delete()
+            db.query(VARate).filter(VARate.client_id == mine.id, VARate.va_id == va.id).delete()
             db.query(Task).filter(Task.id == task.id).delete()
             db.query(Project).filter(Project.id == created.id).delete()
             db.query(ClientVARole).filter(ClientVARole.client_id == mine.id, ClientVARole.va_id == va.id).delete()

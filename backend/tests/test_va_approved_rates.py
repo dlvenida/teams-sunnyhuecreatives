@@ -371,11 +371,21 @@ class DuplicateReviewTests(unittest.TestCase):
         self.db.flush()
         self.user_ids.append(self.admin.id)
         self.db.add(ClientVARole(client_id=self.client.id, va_id=self.va.id, role="General VA"))
+        self.db.add(VARate(
+            va_id=self.va.id,
+            client_id=self.client.id,
+            pay_type=PayType.hourly,
+            currency=Currency.PHP,
+            amount=Decimal("4.50"),
+            status=RateStatus.approved,
+            reviewed_at=datetime(2026, 11, 1, tzinfo=timezone.utc),
+        ))
         self.db.commit()
 
     def tearDown(self):
         self.db.rollback()
         self.db.query(WorkLog).filter(WorkLog.client_id.in_(self.client_ids)).delete(synchronize_session=False)
+        self.db.query(VARate).filter(VARate.client_id.in_(self.client_ids)).delete(synchronize_session=False)
         self.db.query(ClientVARole).filter(ClientVARole.client_id.in_(self.client_ids)).delete(synchronize_session=False)
         self.db.query(VA).filter(VA.user_id.in_(self.user_ids)).delete(synchronize_session=False)
         self.db.query(User).filter(User.id.in_(self.user_ids)).delete(synchronize_session=False)

@@ -68,6 +68,7 @@ from app.services.va_rates import (
     package_payroll_rows,
     package_period_amounts,
     pay_from_approved_rate,
+    stored_rate_warning,
     resolved_frequency,
 )
 
@@ -257,6 +258,7 @@ def calculate_payroll(
                 entry_mode=getattr(e, "entry_mode", None) or ("duration" if not e.start_time or not e.end_time else "range"),
                 start_time=e.start_time.strftime("%H:%M") if e.start_time else None,
                 end_time=e.end_time.strftime("%H:%M") if e.end_time else None,
+                rate_warning=None if redact else stored_rate_warning(e.va_rate, rate_amounts.get((e.va_id, e.client_id))),
             ) for e in data["entries"]
         ]
         va_pending = [l for l in pending if l.va_id == va_id]
@@ -500,6 +502,9 @@ def _review_entry(log: WorkLog, include_money: bool = False, amounts=None) -> di
             rate, pay = pay_from_approved_rate(log, amounts)
         entry["va_rate"] = str(rate)
         entry["va_pay"] = str(pay)
+        warning = stored_rate_warning(log.va_rate, None if amounts is None else amounts.get((log.va_id, log.client_id)))
+        if warning:
+            entry["rate_warning"] = warning
     return entry
 
 

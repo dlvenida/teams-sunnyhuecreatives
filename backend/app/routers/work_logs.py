@@ -171,9 +171,14 @@ def update_work_log(
     current: Annotated[CurrentUser, Depends(require_admin_or_auditor)],
     db: Annotated[Session, Depends(get_db)],
 ):
+    if current.role == UserRole.va:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     log = _get_log(db, log_id)
     data = body.model_dump(exclude_unset=True)
-    # Auditors cannot touch money fields
+    # Auditors cannot touch money fields. A posted rate from anyone but an admin is dropped.
+    data.pop("hourly_rate", None)
+    if current.role != UserRole.admin:
+        data.pop("va_rate", None)
     if hide_team_money(current.role):
         data.pop("va_rate", None)
         if "status" in data and data["status"] not in (WorkLogStatus.approved, WorkLogStatus.rejected, WorkLogStatus.submitted):

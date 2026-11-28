@@ -13,7 +13,7 @@ type EmailTab = "resend" | "templates" | "activity"
 
 const EMPTY: Settings = {
   company_name: "", principal_name: "", location: "", wise_email: "", paypal_email: "",
-  hide_pricing: true, booking_url: "", booking_hide_pricing: true, default_va_hourly_rate: "75.00",
+  hide_pricing: true, booking_url: "", booking_hide_pricing: true, default_va_hourly_rate: "3.00",
   resend_api_key: "", resend_from_email: "onboarding@resend.dev", admin_notify_email: "",
 }
 
@@ -87,6 +87,7 @@ export function SettingsPage() {
               <div>
                 <Label>Default VA hourly rate (when pricing hidden)</Label>
                 <Input type="number" step="0.01" value={form.default_va_hourly_rate} onChange={(e) => setForm({ ...form, default_va_hourly_rate: e.target.value })} />
+                <p className="mt-1 text-[11px] text-muted-foreground">Time logs are not saved from this number. A VA needs an approved rate in My Rates.</p>
               </div>
               <div className="sm:col-span-2">
                 <Label>Booking link URL</Label>

@@ -276,6 +276,8 @@ def approve_rate(
     current: Annotated[CurrentUser, Depends(require_admin)],
     db: Annotated[Session, Depends(get_db)],
 ):
+    if current.role != UserRole.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     rate = _load(db, rate_id)
     if rate.status != RateStatus.pending:
         raise HTTPException(400, "Only pending rates can be approved")
@@ -305,6 +307,8 @@ def reject_rate(
     current: Annotated[CurrentUser, Depends(require_admin)],
     db: Annotated[Session, Depends(get_db)],
 ):
+    if current.role != UserRole.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     rate = _load(db, rate_id)
     if rate.status != RateStatus.pending:
         raise HTTPException(400, "Only pending rates can be rejected")

@@ -233,6 +233,7 @@ export interface PayrollVA {
     hours: string
     rate?: string | null
     pay?: string | null
+    currency?: "PHP" | "USD" | string | null
     project_name?: string | null
     task_title?: string | null
     task_name?: string | null

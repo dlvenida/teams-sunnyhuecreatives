@@ -37,6 +37,7 @@ from app.services.va_rates import (
     package_flats_for_period,
     package_period_amounts,
     pay_from_approved_rate,
+    rate_currency,
     resolve_log_pay,
 )
 from app.services.work_log_entry import apply_work_log_timing, resolve_timing
@@ -396,6 +397,15 @@ def my_earnings(
     def _line_pay(log):
         return pay_from_approved_rate(log, rate_amounts)
 
+    def _client_currency(client_id) -> str:
+        return rate_currency(rate_amounts.get((current.va_id, client_id))) or currency
+
+    def _agreed_currency(codes: set[str]) -> str:
+        cleaned = {code for code in codes if code}
+        if len(cleaned) == 1:
+            return cleaned.pop()
+        return currency
+
     def _package_dues(start: date, end: date) -> dict:
         saved = load_overrides(db, {current.va_id}, start, end)
         dues: dict = {}
@@ -426,11 +436,12 @@ def my_earnings(
         else:
             dues = _package_dues(start, end)
             earned = combine_period_pay(dues, log_pay)
+        codes = {_client_currency(log.client_id) for log in subset}
         return {
             "hours": str(hours),
             "earned": str(earned),
             "entries": len(subset),
-            "currency": currency,
+            "currency": _agreed_currency(codes),
         }
 
     # A Manila midnight saved via UTC is one day early (Nov 1 becomes Oct 31).
@@ -443,7 +454,7 @@ def my_earnings(
         key = str(l.client_id)
         row = by_client_map.setdefault(
             key,
-            {"client_id": key, "client_name": l.client.name if l.client else "Client", "hours": Decimal("0"), "earned": Decimal("0"), "pay_type": "hourly", "currency": currency, "status": "Approved"},
+            {"client_id": key, "client_name": l.client.name if l.client else "Client", "hours": Decimal("0"), "earned": Decimal("0"), "pay_type": "hourly", "currency": _client_currency(l.client_id), "status": "Approved"},
         )
         _rate, pay = _line_pay(l)
         row["hours"] += l.hours
@@ -463,7 +474,7 @@ def my_earnings(
                     by_client_map[key]["currency"] = rate.currency.value
     else:
         saved = load_overrides(db, {current.va_id}, range_start, range_end)
-        for cid, name, flat, rate_currency in package_period_amounts(db, current.va_id, range_start, range_end):
+        for cid, name, flat, package_currency in package_period_amounts(db, current.va_id, range_start, range_end):
             override = saved.get((current.va_id, cid))
             effective, _skipped, _adjusted = effective_package_amount(
                 flat,
@@ -479,7 +490,7 @@ def my_earnings(
             row["client_name"] = name
             row["earned"] = effective
             row["pay_type"] = "package"
-            row["currency"] = rate_currency
+            row["currency"] = package_currency
 
     by_client = [
         {**r, "hours": str(r["hours"]), "earned": str(r["earned"])}
@@ -498,6 +509,7 @@ def my_earnings(
             "hours": str(l.hours),
             "rate": str(rate),
             "pay": str(pay),
+            "currency": _client_currency(l.client_id),
             "project_name": l.project.name if getattr(l, "project", None) else None,
             "task_title": l.task.title if getattr(l, "task", None) else None,
             "task_name": (l.task_name or "").strip() or (l.task.title if getattr(l, "task", None) else None),
@@ -508,8 +520,9 @@ def my_earnings(
     from app.routers.settings import _get_settings
     company_name = _get_settings(db).get("company_name") or "Sunny Hue Creatives"
 
+    agreed = _agreed_currency({row["currency"] for row in by_client})
     return {
-        "currency": currency,
+        "currency": agreed,
         "va_name": full_name,
         "company_name": company_name,
         "this_week": period_stats(week_start, week_end),

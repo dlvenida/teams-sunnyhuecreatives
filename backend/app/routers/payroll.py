@@ -68,6 +68,7 @@ from app.services.va_rates import (
     package_payroll_rows,
     package_period_amounts,
     pay_from_approved_rate,
+    rate_currency,
     stored_rate_warning,
     resolved_frequency,
 )
@@ -245,12 +246,16 @@ def calculate_payroll(
             log_pay_by_client[entry.client_id] = log_pay_by_client.get(entry.client_id, Decimal("0")) + pay
         data["total_pay"] = combine_period_pay(package_dues, log_pay_by_client)
 
+        def line_currency(log) -> str:
+            return rate_currency(rate_amounts.get((log.va_id, log.client_id))) or currency_code(va.currency)
+
         entries = [
             PayrollEntry(
                 id=e.id, work_date=e.work_date, client_name=e.client.name, description=e.description_plain,
                 hours=e.hours,
                 rate=None if redact else resolved[e.id][0],
                 pay=None if redact else resolved[e.id][1],
+                currency=None if redact else line_currency(e),
                 project_name=e.project.name if e.project else None,
                 task_title=e.task.title if e.task else None,
                 task_name=log_task_name(e),
@@ -271,7 +276,7 @@ def calculate_payroll(
             rate, pay = resolved[l.id]
             b = by_client.setdefault(l.client.name, {
                 "hours": Decimal("0"), "pay": Decimal("0"), "client_id": l.client_id,
-                "rate": rate, "pay_type": "hourly", "currency": currency_code(va.currency),
+                "rate": rate, "pay_type": "hourly", "currency": line_currency(l),
                 "calculated_pay": None, "skipped": False, "adjusted": False, "note": None,
             })
             b["hours"] += l.hours
@@ -358,11 +363,16 @@ def calculate_payroll(
             key=lambda b: b.hours,
             reverse=True,
         )
+        shown_currencies = {row.currency for row in client_rows if row.currency}
+        # One shared rate currency wins over the profile. A PHP profile must not
+        # relabel a dollar hourly rate. Mixed currencies keep the profile label
+        # on the card total only. Each line still carries its own currency.
+        display_currency = shown_currencies.pop() if len(shown_currencies) == 1 else currency_code(va.currency)
         owner = getattr(va, "user", None)
         results.append(PayrollVAResult(
             va_id=va.id, va_name=full_name,
             role_label=person_role_label(owner.role) if owner else None,
-            currency=va.currency,
+            currency=Currency.USD if display_currency == "USD" else Currency.PHP,
             total_hours=data["total_hours"],
             total_pay=None if redact else data["total_pay"],
             entry_count=len(entries), entries=entries,
@@ -385,10 +395,12 @@ def calculate_payroll(
             timesheet_period_end=sheet.period_end if sheet else None,
         ))
         if not redact:
-            if va.currency == Currency.PHP:
-                total_php += data["total_pay"]
-            else:
-                total_usd += data["total_pay"]
+            for row in client_rows:
+                pay = row.pay or Decimal("0")
+                if row.currency == "PHP":
+                    total_php += pay
+                else:
+                    total_usd += pay
 
     results.sort(key=lambda r: r.total_hours, reverse=True)
     return PayrollResponse(

@@ -30,6 +30,7 @@ interface EarningsResponse {
     hours: string
     rate: string
     pay: string
+    currency?: string
     project_name?: string | null
     task_title?: string | null
     task_name?: string | null
@@ -116,12 +117,13 @@ function WeekedEntries({
       {weeks.map((week) => {
         const hours = week.items.reduce((s, e) => s + Number(e.hours || 0), 0)
         const pay = week.items.reduce((s, e) => s + Number(e.pay || 0), 0)
+        const weekCurrency = week.items.find((e) => e.currency === "USD" || e.currency === "PHP")?.currency || currency
         return (
           <Card key={week.id} id={week.id} className="scroll-mt-24">
             <CardHeader className="pb-2">
               <CardTitle className="flex flex-wrap items-baseline justify-between gap-2">
                 <span>{week.label}</span>
-                <span className="text-xs font-semibold text-muted-foreground">{hours.toFixed(2)} hrs · {formatCurrency(pay, currency)}</span>
+                <span className="text-xs font-semibold text-muted-foreground">{hours.toFixed(2)} hrs · {formatCurrency(pay, weekCurrency)}</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto p-0">
@@ -146,8 +148,8 @@ function WeekedEntries({
                         {e.description && <span className="mt-0.5 block text-[11px] text-muted-foreground">{e.description}</span>}
                       </td>
                       <td className="p-3 font-bold">{e.hours}</td>
-                      <td className="p-3">{formatCurrency(e.rate, currency)}</td>
-                      <td className="p-3 font-semibold">{formatCurrency(e.pay, currency)}</td>
+                      <td className="p-3">{formatCurrency(e.rate, e.currency || currency)}</td>
+                      <td className="p-3 font-semibold">{formatCurrency(e.pay, e.currency || currency)}</td>
                     </tr>
                   ))}
                 </tbody>

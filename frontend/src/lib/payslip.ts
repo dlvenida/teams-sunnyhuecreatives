@@ -27,6 +27,8 @@ export interface PayslipClient {
   /** Saved monthly package. Used to label a half payment. Not a second charge. */
   monthlyAmount?: number | null
   halfAmount?: number | null
+  /** Approved rate currency for this client. */
+  currency?: "PHP" | "USD"
 }
 
 export interface PayslipModel {
@@ -75,6 +77,7 @@ export function buildPayslip(
     }
   }
 
+  const profileCurrency: "PHP" | "USD" = va.currency === "USD" ? "USD" : "PHP"
   const clients: PayslipClient[] = [...groups.entries()].map(([name, entries]) => {
     const sorted = entries.slice().sort((a, b) => a.work_date.localeCompare(b.work_date))
     const breakdown = va.by_client?.find((b) => b.label === name)
@@ -118,6 +121,12 @@ export function buildPayslip(
     const monthlyAmount = breakdown?.monthly_amount != null && breakdown.monthly_amount !== "" ? round2(num(breakdown.monthly_amount)) : null
     const halfAmount = breakdown?.half_amount != null && breakdown.half_amount !== "" ? round2(num(breakdown.half_amount)) : null
     const standardChoice = monthlyAmount != null && halfAmount != null && isStandardPackageAmount(amount, monthlyAmount, halfAmount)
+    const lineCurrency = sorted.find((entry) => entry.currency === "USD" || entry.currency === "PHP")?.currency
+    const currency: "PHP" | "USD" = lineCurrency === "USD" || lineCurrency === "PHP"
+      ? lineCurrency
+      : breakdown?.currency === "USD" || breakdown?.currency === "PHP"
+        ? breakdown.currency
+        : profileCurrency
     return {
       name,
       hours,
@@ -134,8 +143,12 @@ export function buildPayslip(
       deduction: breakdown?.deduction != null && breakdown.deduction !== "" && num(breakdown.deduction) > 0 ? round2(num(breakdown.deduction)) : null,
       monthlyAmount,
       halfAmount,
+      currency,
     }
   }).sort((a, b) => Number(a.skipped) - Number(b.skipped) || b.amount - a.amount || b.hours - a.hours)
+
+  const shared = [...new Set(clients.map((client) => client.currency).filter((code): code is "PHP" | "USD" => code === "USD" || code === "PHP"))]
+  const slipCurrency: "PHP" | "USD" = shared.length === 1 ? shared[0] : profileCurrency
 
   const payable = clients.filter((c) => !c.skipped)
   const totalHours = round2(clients.reduce((s, c) => s + c.hours, 0)) || num(va.total_hours)
@@ -147,7 +160,7 @@ export function buildPayslip(
 
   return {
     vaName: va.va_name,
-    currency: va.currency === "PHP" ? "PHP" : "USD",
+    currency: slipCurrency,
     payslipDate: payslipDate || isoToday,
     periodStart,
     periodEnd,

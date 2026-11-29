@@ -34,8 +34,27 @@ function taskNote(entry: Entry) {
   return description
 }
 
+function asCurrency(value: string | null | undefined, fallback: "PHP" | "USD"): "PHP" | "USD" {
+  return value === "USD" || value === "PHP" ? value : fallback
+}
+
+function clientCurrency(va: PayrollVA, name: string, items: Entry[]): "PHP" | "USD" {
+  const profile: "PHP" | "USD" = va.currency === "USD" ? "USD" : "PHP"
+  const fromLine = items.find((entry) => entry.currency === "USD" || entry.currency === "PHP")?.currency
+  if (fromLine === "USD" || fromLine === "PHP") return fromLine
+  const row = (va.by_client ?? []).find((item) => item.label === name)
+  return asCurrency(row?.currency, profile)
+}
+
+function moneyLabel(parts: { currency: "PHP" | "USD"; pay: number }[]): string {
+  const totals = new Map<string, number>()
+  for (const part of parts) {
+    totals.set(part.currency, round2((totals.get(part.currency) ?? 0) + part.pay))
+  }
+  return [...totals.entries()].map(([currency, pay]) => money(pay, currency)).join(" · ")
+}
+
 function clientGroups(va: PayrollVA) {
-  const currency = va.currency === "USD" ? "USD" : "PHP"
   const weeks = groupByWeek(va.entries ?? [], (entry) => entry.work_date).map((week) => {
     const buckets = new Map<string, Entry[]>()
     for (const entry of week.items) {
@@ -48,9 +67,11 @@ function clientGroups(va: PayrollVA) {
       .map(([name, items]) => {
         const sorted = items.slice().sort((a, b) => a.work_date.localeCompare(b.work_date) || taskLabel(a).localeCompare(taskLabel(b)))
         const packaged = isPackageClient(va, name)
+        const currency = clientCurrency(va, name, sorted)
         return {
           name,
           packaged,
+          currency,
           items: sorted,
           hours: round2(sorted.reduce((sum, entry) => sum + Number(entry.hours || 0), 0)),
           pay: packaged ? 0 : round2(sorted.reduce((sum, entry) => sum + Number(entry.pay || 0), 0)),
@@ -58,14 +79,17 @@ function clientGroups(va: PayrollVA) {
       })
       .sort((a, b) => a.name.localeCompare(b.name))
     const hours = round2(clients.reduce((sum, client) => sum + client.hours, 0))
-    const pay = round2(clients.reduce((sum, client) => sum + (client.packaged ? 0 : client.pay), 0))
-    const hourly = clients.some((client) => !client.packaged)
-    return { ...week, clients, hours, pay, hourly }
+    const hourlyClients = clients.filter((client) => !client.packaged)
+    const hourly = hourlyClients.length > 0
+    const payLabel = moneyLabel(hourlyClients.map((client) => ({ currency: client.currency, pay: client.pay })))
+    return { ...week, clients, hours, hourly, payLabel }
   })
   const hours = round2(weeks.reduce((sum, week) => sum + week.hours, 0))
-  const pay = round2(weeks.reduce((sum, week) => sum + week.pay, 0))
+  const payLabel = moneyLabel(
+    weeks.flatMap((week) => week.clients.filter((client) => !client.packaged).map((client) => ({ currency: client.currency, pay: client.pay }))),
+  )
   const hourly = weeks.some((week) => week.hourly)
-  return { weeks, hours, pay, hourly, currency }
+  return { weeks, hours, hourly, payLabel }
 }
 
 /**
@@ -95,7 +119,7 @@ export function PersonTimesheet({
             <h3 className="font-display text-sm font-bold">{week.label}</h3>
             <p className="text-xs font-extrabold">
               {week.hours.toFixed(2)} hrs
-              {showMoney && week.hourly ? ` · ${money(week.pay, grouped.currency)}` : ""}
+              {showMoney && week.hourly && week.payLabel ? ` · ${week.payLabel}` : ""}
             </p>
           </div>
           {week.clients.map((client) => (
@@ -104,7 +128,7 @@ export function PersonTimesheet({
                 <p className="font-display text-sm font-bold text-primary">{client.name}</p>
                 <p className="text-xs font-semibold">
                   {client.hours.toFixed(2)} hrs
-                  {showMoney && !client.packaged ? ` · ${money(client.pay, grouped.currency)}` : ""}
+                  {showMoney && !client.packaged ? ` · ${money(client.pay, client.currency)}` : ""}
                   {showMoney && client.packaged ? " · Fixed package" : ""}
                 </p>
               </div>
@@ -133,8 +157,8 @@ export function PersonTimesheet({
                           )}
                         </td>
                         <td className="p-2 font-bold">{round2(Number(entry.hours || 0)).toFixed(2)}</td>
-                        {showMoney && !client.packaged && <td className="p-2">{entry.rate == null || entry.rate === "" ? "—" : formatCurrency(entry.rate, grouped.currency)}</td>}
-                        {showMoney && !client.packaged && <td className="p-2 font-semibold">{entry.pay == null || entry.pay === "" ? "—" : formatCurrency(entry.pay, grouped.currency)}</td>}
+                        {showMoney && !client.packaged && <td className="p-2">{entry.rate == null || entry.rate === "" ? "—" : formatCurrency(entry.rate, client.currency)}</td>}
+                        {showMoney && !client.packaged && <td className="p-2 font-semibold">{entry.pay == null || entry.pay === "" ? "—" : formatCurrency(entry.pay, client.currency)}</td>}
                         <td className="p-2 text-right">
                           <Button size="sm" variant="ghost" onClick={() => onEdit(entry)}>Edit</Button>
                         </td>
@@ -149,7 +173,7 @@ export function PersonTimesheet({
       ))}
       <p className="text-right text-sm font-extrabold">
         All weeks · {grouped.hours.toFixed(2)} hrs
-        {showMoney && grouped.hourly ? ` · ${money(grouped.pay, grouped.currency)}` : ""}
+        {showMoney && grouped.hourly && grouped.payLabel ? ` · ${grouped.payLabel}` : ""}
       </p>
     </div>
   )

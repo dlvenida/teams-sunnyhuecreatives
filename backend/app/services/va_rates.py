@@ -59,7 +59,7 @@ def stored_rate_warning(stored_rate, approved: tuple[str, Decimal] | None) -> st
         if holds_legacy:
             return "This log still has $75.00 saved on it, and there is no approved rate for this client yet."
         return None
-    _kind, amount = approved
+    amount = approved[1]
     approved_amount = Decimal(amount).quantize(Decimal("0.01"))
     if stored == approved_amount and not holds_legacy:
         return None
@@ -70,10 +70,12 @@ def stored_rate_warning(stored_rate, approved: tuple[str, Decimal] | None) -> st
     return f"This log was saved at {_money(stored)}. The approved rate is {_money(approved_amount)}."
 
 
-def approved_rate_amounts(db: Session, va_ids) -> dict[tuple[UUID, UUID], tuple[str, Decimal]]:
+def approved_rate_amounts(db: Session, va_ids) -> dict[tuple[UUID, UUID], tuple[str, Decimal, str]]:
     """Latest approved rate for each of these VAs and their clients.
 
-    The key is (va_id, client_id). Another VA's rate is never stored under this VA.
+    The key is (va_id, client_id). The value is (pay type, amount, currency).
+    Another VA's rate is never stored under this VA. Currency is the rate's own
+    currency, not the person's profile.
     """
     ids = [va_id for va_id in va_ids if va_id is not None]
     if not ids:
@@ -84,14 +86,24 @@ def approved_rate_amounts(db: Session, va_ids) -> dict[tuple[UUID, UUID], tuple[
         .order_by(VARate.reviewed_at.desc().nullslast(), VARate.created_at.desc())
         .all()
     )
-    chosen: dict[tuple[UUID, UUID], tuple[str, Decimal]] = {}
+    chosen: dict[tuple[UUID, UUID], tuple[str, Decimal, str]] = {}
     for rate in rows:
         kind = rate.pay_type.value if hasattr(rate.pay_type, "value") else str(rate.pay_type)
-        chosen.setdefault((rate.va_id, rate.client_id), (kind, Decimal(rate.amount).quantize(Decimal("0.01"))))
+        chosen.setdefault(
+            (rate.va_id, rate.client_id),
+            (kind, Decimal(rate.amount).quantize(Decimal("0.01")), currency_code(rate.currency)),
+        )
     return chosen
 
 
-def pay_from_approved_rate(log, amounts: dict[tuple[UUID, UUID], tuple[str, Decimal]]) -> tuple[Decimal, Decimal]:
+def rate_currency(found) -> str | None:
+    """Currency stored on an approved-rate tuple. Missing means the caller keeps its own."""
+    if not found or len(found) < 3 or not found[2]:
+        return None
+    return currency_code(found[2])
+
+
+def pay_from_approved_rate(log, amounts) -> tuple[Decimal, Decimal]:
     """Rate and pay for one log, from that VA's approved rate for that client.
 
     Hourly: hours times the approved amount, not the number frozen on the log and not
@@ -103,7 +115,7 @@ def pay_from_approved_rate(log, amounts: dict[tuple[UUID, UUID], tuple[str, Deci
     found = amounts.get((log.va_id, log.client_id))
     if found is None:
         return stored_rate, stored_pay
-    kind, amount = found
+    kind, amount = found[0], found[1]
     if kind == PayType.package.value:
         return amount, Decimal("0.00")
     return amount, calculate_pay(Decimal(log.hours or 0), amount)

@@ -137,12 +137,12 @@ export function PayrollDocument({
                   rate: showPricing
                     ? cPhp != null
                       ? formatPdfCurrency(cPhp, "PHP")
-                      : formatCurrency(c.pay, va.currency)
+                      : formatCurrency(c.pay, c.currency === "USD" || c.currency === "PHP" ? c.currency : va.currency)
                     : "—",
                   amount: showPricing
                     ? cPhp != null
                       ? formatPdfCurrency(cPhp, "PHP")
-                      : formatCurrency(c.pay, va.currency)
+                      : formatCurrency(c.pay, c.currency === "USD" || c.currency === "PHP" ? c.currency : va.currency)
                     : `${c.hours} hrs`,
                 }
               })
@@ -155,12 +155,12 @@ export function PayrollDocument({
                   rate: showPricing
                     ? ePhp != null
                       ? formatPdfCurrency(ePhp, "PHP")
-                      : formatCurrency(e.rate, va.currency)
+                      : formatCurrency(e.rate, e.currency === "USD" || e.currency === "PHP" ? e.currency : va.currency)
                     : "—",
                   amount: showPricing
                     ? ePhp != null
                       ? formatPdfCurrency(ePhp, "PHP")
-                      : formatCurrency(e.pay, va.currency)
+                      : formatCurrency(e.pay, e.currency === "USD" || e.currency === "PHP" ? e.currency : va.currency)
                     : `${e.hours} hrs`,
                 }
               })

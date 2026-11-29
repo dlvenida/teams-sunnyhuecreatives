@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.deps import CurrentUser, require_admin, require_va
-from app.models import Client, PayType, RateStatus, User, UserRole, VA, VARate
+from app.models import Client, Currency, PayType, RateStatus, User, UserRole, VA, VARate
 from app.schemas import PayablePerson, VARateAdminCreate, VARateCreate, VARateFrequencyUpdate, VARateResponse
 from app.services.notifications import admin_user_ids, push, va_user_id
 from app.services.pay_access import person_role_label, rates_notice_path
@@ -261,9 +261,17 @@ def update_rate_frequency(
     path that fills a missing frequency with Bi-weekly.
     """
     rate = _load(db, rate_id)
-    if rate.pay_type != PayType.package:
-        raise HTTPException(status_code=400, detail="Only a Fixed Package rate has a payment frequency.")
-    rate.payment_frequency = frequency_for_update(body.payment_frequency)
+    if body.currency is None and body.payment_frequency is None:
+        raise HTTPException(status_code=400, detail="Choose USD or PHP, or a payment frequency.")
+    if body.currency is not None:
+        code = str(body.currency).strip().upper()
+        if code not in ("PHP", "USD"):
+            raise HTTPException(status_code=400, detail="Currency must be USD or PHP.")
+        rate.currency = Currency.USD if code == "USD" else Currency.PHP
+    if body.payment_frequency is not None:
+        if rate.pay_type != PayType.package:
+            raise HTTPException(status_code=400, detail="Only a Fixed Package rate has a payment frequency.")
+        rate.payment_frequency = frequency_for_update(body.payment_frequency)
     db.commit()
     rate = _load(db, rate.id)
     active = get_approved_rate(db, rate.va_id, rate.client_id)

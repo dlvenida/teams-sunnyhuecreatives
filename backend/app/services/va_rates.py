@@ -8,18 +8,16 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import PayType, RateStatus, SystemSetting, VARate
+from app.models import PayType, RateStatus, VARate
 from app.services.calculations import calculate_pay
 
+# Shown when a VA tries to save hours before Jane or a PM approves My Rates.
+RATE_NOT_APPROVED_MESSAGE = (
+    "Your rate for this client isn't approved yet. Please ask Jane or your PM to approve it in My Rates, then log your hours."
+)
 
-def _fallback_rate(db: Session) -> Decimal:
-    row = db.query(SystemSetting).filter(SystemSetting.key == "company").first()
-    if row and row.value and row.value.get("default_va_hourly_rate"):
-        try:
-            return Decimal(str(row.value["default_va_hourly_rate"]))
-        except Exception:
-            pass
-    return Decimal("75.00")
+# Old company fill-in. Saved logs may still hold it. New logs are not written at this amount.
+LEGACY_DEFAULT_HOURLY = Decimal("75.00")
 
 
 def get_approved_rate(db: Session, va_id: UUID, client_id: UUID) -> VARate | None:
@@ -33,19 +31,43 @@ def get_approved_rate(db: Session, va_id: UUID, client_id: UUID) -> VARate | Non
 
 
 def resolve_log_pay(db: Session, va_id: UUID, client_id: UUID, hours: Decimal) -> tuple[Decimal, Decimal, PayType | None]:
-    """Return (va_rate, va_pay, pay_type). Package logs store rate amount but va_pay=0 (flat applied in payroll).
+    """Return (va_rate, va_pay, pay_type) from this VA's approved My Rates row.
 
-    The company default (often $75) is only a snapshot for a log saved before this VA
-    has an approved rate. It is not the client's billable rate. Pay views re-read the
-    approved rate through pay_from_approved_rate so a later approval replaces that snapshot.
+    There is no company fill-in. A log is refused until that rate is approved.
+    Package logs store the package amount and va_pay=0 (the flat amount is applied in payroll).
     """
     rate = get_approved_rate(db, va_id, client_id)
     if not rate:
-        fallback = _fallback_rate(db)
-        return fallback, calculate_pay(hours, fallback), None
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=RATE_NOT_APPROVED_MESSAGE)
     if rate.pay_type == PayType.package:
         return rate.amount, Decimal("0.00"), PayType.package
     return rate.amount, calculate_pay(hours, rate.amount), PayType.hourly
+
+
+def _money(amount: Decimal) -> str:
+    return f"${Decimal(amount).quantize(Decimal('0.01'))}"
+
+
+def stored_rate_warning(stored_rate, approved: tuple[str, Decimal] | None) -> str | None:
+    """Admin note when a saved log does not match the approved rate, or still holds $75.
+
+    Read only. This does not change the log, the timesheet, or a paid run.
+    """
+    stored = Decimal(stored_rate or 0).quantize(Decimal("0.01"))
+    holds_legacy = stored == LEGACY_DEFAULT_HOURLY
+    if approved is None:
+        if holds_legacy:
+            return "This log still has $75.00 saved on it, and there is no approved rate for this client yet."
+        return None
+    _kind, amount = approved
+    approved_amount = Decimal(amount).quantize(Decimal("0.01"))
+    if stored == approved_amount and not holds_legacy:
+        return None
+    if holds_legacy and stored != approved_amount:
+        return f"This log still has $75.00 saved on it. The approved rate is {_money(approved_amount)}."
+    if holds_legacy:
+        return "This log still has $75.00 saved on it. Please confirm this before you pay."
+    return f"This log was saved at {_money(stored)}. The approved rate is {_money(approved_amount)}."
 
 
 def approved_rate_amounts(db: Session, va_ids) -> dict[tuple[UUID, UUID], tuple[str, Decimal]]:

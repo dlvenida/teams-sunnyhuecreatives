@@ -12,7 +12,7 @@ const DEFAULTS: DisplaySettings = {
   hide_pricing: true,
   booking_url: "",
   booking_hide_pricing: true,
-  default_va_hourly_rate: "75",
+  default_va_hourly_rate: "3.00",
 }
 
 export function useDisplaySettings() {

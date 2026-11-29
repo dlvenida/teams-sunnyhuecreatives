@@ -17,6 +17,7 @@ export interface ApprovalEntryView {
   hours: string | number
   source?: string | null
   entry_mode?: string | null
+  rate_warning?: string | null
 }
 
 function Field({ label, value }: { label: string; value: string }) {
@@ -66,6 +67,9 @@ export function LogApprovalCard({ entry }: { entry: ApprovalEntryView }) {
       </div>
       {entry.review_reason && (
         <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">{entry.review_reason}</p>
+      )}
+      {entry.rate_warning && (
+        <p data-testid="rate-warning" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">{entry.rate_warning}</p>
       )}
     </article>
   )

@@ -241,6 +241,7 @@ export interface PayrollVA {
     entry_mode?: string | null
     start_time?: string | null
     end_time?: string | null
+    rate_warning?: string | null
   }[]
   pending_hours?: string
   pending_count?: number

@@ -128,6 +128,9 @@ export function PersonTimesheet({
                         <td className="p-2">
                           <span className="font-bold">{taskLabel(entry)}</span>
                           {note && <span className="mt-0.5 block text-[11px] text-muted-foreground">{note}</span>}
+                          {showMoney && entry.rate_warning && (
+                            <p data-testid="rate-warning" className="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-950">{entry.rate_warning}</p>
+                          )}
                         </td>
                         <td className="p-2 font-bold">{round2(Number(entry.hours || 0)).toFixed(2)}</td>
                         {showMoney && !client.packaged && <td className="p-2">{entry.rate == null || entry.rate === "" ? "—" : formatCurrency(entry.rate, grouped.currency)}</td>}

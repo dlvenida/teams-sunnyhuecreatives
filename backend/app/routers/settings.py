@@ -76,7 +76,7 @@ DEFAULTS = {
     "hide_pricing": True,
     "booking_url": "",
     "booking_hide_pricing": True,
-    "default_va_hourly_rate": "75.00",
+    "default_va_hourly_rate": "3.00",
     "timezone": "Asia/Manila",
     "resend_api_key": "",
     "resend_from_email": "onboarding@resend.dev",
@@ -117,7 +117,7 @@ def get_display_settings(
 ):
     s = _get_settings(db)
     # Auditors must never receive money-related defaults
-    rate = s.get("default_va_hourly_rate", "75.00")
+    rate = s.get("default_va_hourly_rate", "3.00")
     if hide_team_money(current.role):
         rate = "0"
     return DisplaySettingsResponse(

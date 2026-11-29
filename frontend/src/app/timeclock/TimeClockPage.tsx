@@ -75,6 +75,12 @@ export function TimeClockPage() {
     enabled: showMine,
   })
   const { data: projects = [] } = useQuery({ queryKey: ["projects"], queryFn: () => apiFetch<Project[]>("/projects?include_archived=false"), enabled: showMine })
+  const clockRate = useQuery({
+    queryKey: ["va-rate-client", outClientId],
+    queryFn: () => apiFetch<{ id: string } | null>(`/va-rates/mine/for-client/${outClientId}`),
+    enabled: showMine && createLog && !!outClientId,
+  })
+  const clockRateMissing = createLog && !!outClientId && clockRate.isFetched && !clockRate.isFetching && clockRate.data == null
   const { data: adjustments = [] } = useQuery({ queryKey: ["clock-adjustments"], queryFn: () => apiFetch<TimeClockAdjustment[]>("/time-clock/adjustments"), enabled: showTeam })
   const { data: correctionRequests = [] } = useQuery({
     queryKey: ["clock-correction-requests"],
@@ -280,7 +286,7 @@ export function TimeClockPage() {
     },
     onError: (e: Error) => setTaskCreateError(e.message),
   })
-  const clockOutReady = !createLog || (!!outClientId && !!outTaskName.trim() && !!outDesc.trim())
+  const clockOutReady = !createLog || (!!outClientId && !!outTaskName.trim() && !!outDesc.trim() && !clockRateMissing)
   const clockOutHint = !createLog ? "" : !outTaskName.trim() && !outDesc.trim()
     ? "Add a task name and describe what you worked on before clocking out."
     : !outTaskName.trim()
@@ -549,6 +555,11 @@ export function TimeClockPage() {
                         <div className="sm:col-span-2"><Label>Comment for the task thread (optional)</Label><Input aria-label="Comment for the task thread" value={outComment} onChange={(e) => setOutComment(e.target.value)} placeholder="Progress update for admin / team…" /></div>
                       </div>
                       <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={createLog} onChange={e => setCreateLog(e.target.checked)} /> Create a work log from this session (recommended)</label>
+                      {clockRateMissing && (
+                        <p data-testid="rate-not-approved" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                          Your rate for this client isn't approved yet. Please ask Jane or your PM to approve it in My Rates, then log your hours.
+                        </p>
+                      )}
                       {clockOutHint && <p className="text-[11px] text-amber-800">{clockOutHint}</p>}
                       <div className="flex flex-wrap gap-2 pt-1">
                         {current.status === "running" ? <Button variant="outline" onClick={() => act.mutate("pause")} disabled={act.isPending}><Pause className="h-4 w-4" /> Pause</Button> : <Button variant="outline" onClick={() => act.mutate("resume")} disabled={act.isPending}><Play className="h-4 w-4" /> Resume</Button>}

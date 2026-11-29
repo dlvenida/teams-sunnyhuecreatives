@@ -31,6 +31,7 @@ interface ReviewEntry {
   hours: string
   source?: string
   status?: string
+  rate_warning?: string | null
   attachments: Att[]
 }
 

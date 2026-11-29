@@ -89,11 +89,13 @@ export function VATimeLogPage() {
     queryFn: () => apiFetch<SubClient[]>(`/va/sub-clients?client_id=${form.client_id}`),
     enabled: !!form.client_id,
   })
-  const { data: approvedRate } = useQuery({
+  const rateQuery = useQuery({
     queryKey: ["va-rate-client", form.client_id],
     queryFn: () => apiFetch<ApprovedRate | null>(`/va-rates/mine/for-client/${form.client_id}`),
-    enabled: !!form.client_id && showMoney,
+    enabled: !!form.client_id,
   })
+  const approvedRate = rateQuery.data
+  const rateMissing = !!form.client_id && rateQuery.isFetched && !rateQuery.isFetching && approvedRate == null
   const { data: logs = [] } = useQuery({ queryKey: ["va-logs"], queryFn: () => apiFetch<WorkLog[]>("/va/work-logs") })
   const { data: myTasks = [] } = useQuery({ queryKey: ["tasks-mine"], queryFn: () => apiFetch<TaskItem[]>("/tasks?mine=true") })
   const { data: projects = [] } = useQuery({ queryKey: ["projects"], queryFn: () => apiFetch<Project[]>("/projects?include_archived=false") })
@@ -396,7 +398,7 @@ export function VATimeLogPage() {
             <div><Label>Total Hours</Label><Input value={`${hours.toFixed(2)} hrs`} disabled /></div>
             {showMoney && (
               <>
-                <div><Label>Your Rate</Label><Input value={approvedRate ? `${formatCurrency(approvedRate.amount, approvedRate.currency)}${approvedRate.pay_type === "hourly" ? "/hr" : " flat"}` : "No approved rate — set in My Rates"} disabled /></div>
+                <div><Label>Your Rate</Label><Input value={approvedRate ? `${formatCurrency(approvedRate.amount, approvedRate.currency)}${approvedRate.pay_type === "hourly" ? "/hr" : " flat"}` : "No approved rate yet"} disabled /></div>
                 <div><Label>Estimated Pay</Label><Input value={estimatedPay} disabled /></div>
               </>
             )}
@@ -440,8 +442,13 @@ export function VATimeLogPage() {
               </ul>
             )}
           </div>
+          {rateMissing && (
+            <p data-testid="rate-not-approved" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+              Your rate for this client isn't approved yet. Please ask Jane or your PM to approve it in My Rates, then log your hours.
+            </p>
+          )}
           {error && <p className="text-[11px] text-red-600">{error}</p>}
-          <Button variant="gold" className="w-full" onClick={() => submit.mutate()} disabled={!form.client_id || !form.task_name.trim() || !descriptionPlain || !!timeError || submit.isPending}>
+          <Button variant="gold" className="w-full" onClick={() => submit.mutate()} disabled={!form.client_id || !form.task_name.trim() || !descriptionPlain || !!timeError || rateMissing || submit.isPending}>
             {submit.isPending ? "Submitting..." : "Submit Entry"}
           </Button>
         </CardContent>

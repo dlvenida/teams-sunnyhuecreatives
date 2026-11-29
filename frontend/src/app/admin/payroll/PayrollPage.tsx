@@ -915,6 +915,11 @@ export function PayrollPage() {
                     )}
                   </div>
                 </button>
+                {showPricing && va.entries.some((entry) => entry.rate_warning) && (
+                  <p data-testid="rate-warning" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-950">
+                    A saved rate on this timesheet does not match the approved rate, or still has $75.00. Check the entries before you pay.
+                  </p>
+                )}
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <Button
                     type="button"

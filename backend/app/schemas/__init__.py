@@ -775,8 +775,9 @@ class VARateAdminCreate(BaseModel):
 
 
 class VARateFrequencyUpdate(BaseModel):
-    """Change Monthly or Bi-weekly on a package rate Jane already has. Amount stays put."""
-    payment_frequency: str
+    """Change frequency or currency on a rate Jane already has. Amount stays put."""
+    payment_frequency: str | None = None
+    currency: str | None = None
 
 
 class PayablePerson(BaseModel):
@@ -1093,6 +1094,8 @@ class PayrollEntry(BaseModel):
     # Omitted entirely for the project manager (auditor) — never send 0 as a stand-in for hidden pay.
     rate: Decimal | None = None
     pay: Decimal | None = None
+    # Approved rate currency for this line. Omitted for Project Managers.
+    currency: str | None = None
     project_name: str | None = None
     task_title: str | None = None
     task_name: str | None = None

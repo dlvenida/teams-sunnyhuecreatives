@@ -55,6 +55,14 @@ export function VARatesAdminPage() {
     mutationFn: (id: string) => apiFetch(`/va-rates/${id}/reject`, { method: "POST" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["va-rates-admin"] }),
   })
+  const setCurrency = useMutation({
+    mutationFn: ({ id, currency }: { id: string; currency: "PHP" | "USD" }) =>
+      apiFetch(`/va-rates/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ currency }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["va-rates-admin"] }),
+  })
   const setFrequency = useMutation({
     mutationFn: ({ id, payment_frequency }: { id: string; payment_frequency: "monthly" | "biweekly" }) =>
       apiFetch(`/va-rates/${id}`, {
@@ -119,6 +127,7 @@ export function VARatesAdminPage() {
               <option value="PHP">PHP</option>
               <option value="USD">USD</option>
             </Select>
+            <p className="mt-1 text-[11px] text-muted-foreground">Timesheets use this currency. A dollar hourly rate must be USD.</p>
           </div>
           <div>
             <Label>Amount</Label>
@@ -183,7 +192,21 @@ export function VARatesAdminPage() {
                       </Select>
                     ) : "—"}
                   </td>
-                  <td className="p-3">{formatCurrency(r.amount, r.currency)}{r.pay_type === "package" ? "/month" : "/hr"}</td>
+                  <td className="p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{formatCurrency(r.amount, r.currency)}{r.pay_type === "package" ? "/month" : "/hr"}</span>
+                      <Select
+                        aria-label={`Currency for ${r.va_name || "this person"} and ${r.client_name || "this client"}`}
+                        className="w-20"
+                        value={r.currency === "USD" ? "USD" : "PHP"}
+                        disabled={setCurrency.isPending}
+                        onChange={(e) => setCurrency.mutate({ id: r.id, currency: e.target.value as "PHP" | "USD" })}
+                      >
+                        <option value="USD">USD</option>
+                        <option value="PHP">PHP</option>
+                      </Select>
+                    </div>
+                  </td>
                   <td className="p-3"><StatusBadge status={r.status} /></td>
                   <td className="p-3">
                     {r.status === "pending" && (

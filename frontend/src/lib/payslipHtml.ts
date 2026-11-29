@@ -249,6 +249,10 @@ function deductionLines(client: PayslipClient, currency: string) {
   ].join("")
 }
 
+function clientMoney(client: PayslipClient, fallback: string) {
+  return client.currency === "PHP" || client.currency === "USD" ? client.currency : fallback
+}
+
 function rateText(client: PayslipClient, currency: string) {
   if (client.payType === "package" && client.deduction) return "Fixed Package"
   if (client.payType === "package") return client.adjusted ? "Fixed Package, Adjusted" : "Fixed Package"
@@ -313,15 +317,15 @@ function summaryPage(slip: PayslipModel, logoSrc: string, pageNo: number, pageCo
     <tr>
       <td>
         <p class="name">${esc(client.name)}</p>
-        ${client.deduction ? deductionLines(client, slip.currency) : `<p class="sub">${[
+        ${client.deduction ? deductionLines(client, clientMoney(client, slip.currency)) : `<p class="sub">${[
           esc(clientBlurb(client)),
-          client.adjusted && client.originalAmount != null ? `was ${money(client.originalAmount, slip.currency)}` : "",
+          client.adjusted && client.originalAmount != null ? `was ${money(client.originalAmount, clientMoney(client, slip.currency))}` : "",
           client.note ? esc(client.note) : "",
         ].filter(Boolean).join(" · ")}</p>`}
       </td>
       <td class="num">${hours(client.hours)}</td>
-      <td class="num">${rateText(client, slip.currency)}</td>
-      <td class="num">${money(client.amount, slip.currency)}</td>
+      <td class="num">${rateText(client, clientMoney(client, slip.currency))}</td>
+      <td class="num">${money(client.amount, clientMoney(client, slip.currency))}</td>
     </tr>`).join("")
   return `
   <section class="page">
@@ -412,7 +416,7 @@ function detailPage(slip: PayslipModel, pageNo: number, pageCount: number) {
           ${task.description ? `<p class="task-desc">${esc(task.description)}</p>` : ""}
         </td>
         <td class="num">${hours(task.hours)}</td>
-        <td class="num">${client.payType === "package" ? "" : money(task.amount, slip.currency)}</td>
+        <td class="num">${client.payType === "package" ? "" : money(task.amount, clientMoney(client, slip.currency))}</td>
       </tr>`).join("")
     return `
       <h2 class="client-name">${esc(client.name)}</h2>
@@ -433,7 +437,7 @@ function detailPage(slip: PayslipModel, pageNo: number, pageCount: number) {
         </thead>
         <tbody>${tasks}</tbody>
       </table>
-      <p class="subtotal">${esc(subtotalLine(client, slip.currency))}</p>`
+      <p class="subtotal">${esc(subtotalLine(client, clientMoney(client, slip.currency)))}</p>`
   }).join("")
   const pay = slip.paymentLabel
     ? `Payable to ${slip.vaName}. ${slip.paymentLabel}.`

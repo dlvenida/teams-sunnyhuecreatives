@@ -49,7 +49,7 @@ from app.schemas import (
 from app.services.log_display import approval_task_label, log_task_name
 from app.services.billing import get_week_period
 from app.services.notifications import push, va_user_id
-from app.services.payroll_calendar import calendar_half, filter_logs_in_pay_period, period_lookup_keys, snap_payroll_period
+from app.services.payroll_calendar import calendar_half, filter_logs_in_pay_period, manila_today, period_lookup_keys, snap_payroll_period
 from app.services.package_overrides import (
     describe_package_review,
     effective_package_amount,
@@ -84,7 +84,8 @@ def _period(body: PayrollRequest) -> tuple[date, date]:
     if body.period == "last_week":
         return get_week_period("last_week")
     if body.period in ("this_month", "last_month"):
-        t = date.today()
+        # Manila, not the server clock. Dec 1 at 12:34 AM in Manila is still Nov 30 in UTC.
+        t = manila_today()
         y, m = (t.year, t.month) if body.period == "this_month" else ((t.year - 1, 12) if t.month == 1 else (t.year, t.month - 1))
         return date(y, m, 1), date(y, m, monthrange(y, m)[1])
     if body.period in ("first_half", "second_half"):

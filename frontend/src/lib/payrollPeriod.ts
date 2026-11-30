@@ -16,6 +16,19 @@ export function manilaCalendarDate(now = new Date()): Date {
   return new Date(year, month - 1, day)
 }
 
+/**
+ * What the approval page should open on.
+ * On the 1st in Manila, the new 1st-15th period is empty and the 16th-end
+ * that is paid today is still last month. Open that period.
+ */
+export function approvalOpeningWindow(now = new Date()): { period: string; from: string; to: string } {
+  const today = manilaCalendarDate(now)
+  if (today.getDate() !== 1) return { period: "this_month", from: "", to: "" }
+  const end = new Date(today.getFullYear(), today.getMonth(), 0)
+  const start = new Date(end.getFullYear(), end.getMonth(), 16)
+  return { period: "custom", from: localISODate(start), to: localISODate(end) }
+}
+
 /** 1st-15th or 16th through the last day of the current Manila month. */
 export function halfMonthRange(which: HalfMonth, now = new Date()): { from: string; to: string } {
   const today = manilaCalendarDate(now)

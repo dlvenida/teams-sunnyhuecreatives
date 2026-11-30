@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input, Label, Select } from "@/components/ui/input"
 import { StatCard } from "@/components/magicui/stat-card"
-import { halfMonthRange, type HalfMonth } from "@/lib/payrollPeriod"
+import { approvalOpeningWindow, halfMonthRange, type HalfMonth } from "@/lib/payrollPeriod"
 import { calendarHalf, halfMonthLabel, moneyEq, resolvePackagePay, type PackageChoice } from "@/lib/packageHalf"
 import { cn, formatCurrency, formatDate, payrollPdfFilename } from "@/lib/utils"
 import { parseUsdPhpRate } from "@/lib/pesoEstimate"
@@ -382,10 +382,11 @@ export function PayrollPage() {
   // even if the company "hide pricing" toggle is off elsewhere.
   const showPricing = isAdmin
   const chartColor = useCssVar("--chart", "#ec4899")
-  const [period, setPeriod] = useState("this_month")
+  const opening = useMemo(() => approvalOpeningWindow(), [])
+  const [period, setPeriod] = useState(opening.period)
   const [vaId, setVaId] = useState("")
-  const [dateFrom, setDateFrom] = useState("")
-  const [dateTo, setDateTo] = useState("")
+  const [dateFrom, setDateFrom] = useState(opening.from)
+  const [dateTo, setDateTo] = useState(opening.to)
   const [openVa, setOpenVa] = useState<string>("")
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null)
   const [pdfFilename, setPdfFilename] = useState("va-payroll.pdf")
@@ -838,6 +839,9 @@ export function PayrollPage() {
           </div>
         )}
         {period === "custom" && <><div><Label>From</Label><Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></div><div><Label>To</Label><Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></div></>}
+        {opening.period === "custom" && period === opening.period && dateFrom === opening.from && dateTo === opening.to && (
+          <p className="min-w-0 text-[11px] text-muted-foreground sm:col-span-2 lg:col-span-4">Showing the period paid today, {formatDate(dateFrom)} to {formatDate(dateTo)}. The new period starts today.</p>
+        )}
         <div className="flex items-end gap-2">
           <Button variant="outline" onClick={exportCsv} disabled={!payroll}><FileSpreadsheet className="h-4 w-4" /> CSV</Button>
           <Button variant="gold" onClick={() => exportPdf()} disabled={!payroll}><FileDown className="h-4 w-4" /> {isAdmin ? "Payroll PDF" : "Hours PDF"}</Button>

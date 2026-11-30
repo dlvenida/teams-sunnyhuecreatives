@@ -7,6 +7,7 @@ import type { NotificationItem, NotificationList } from "@/lib/types"
 import { resolveNotificationLink } from "@/lib/notificationLink"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { headerMenuPanel } from "@/components/layout/TopBar"
 
 export const TYPE_META: Record<string, { icon: typeof Bell; bg: string; label: string }> = {
   comment: { icon: MessageSquareText, bg: "bg-pink-100 text-pink-600", label: "Comments" },
@@ -87,7 +88,7 @@ export function NotificationsPanel() {
         )}
       </Button>
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-1 w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
+        <div data-testid="notifications-panel" className={headerMenuPanel("z-50 sm:w-[min(92vw,380px)]")}>
           <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
             <p className="text-xs font-bold text-foreground">Notifications {unread > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">{unread} new</span>}</p>
             <div className="flex items-center gap-1">

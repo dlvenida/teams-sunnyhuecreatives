@@ -34,20 +34,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 def _ensure_worker_profile(db: Session, user: User) -> VA | None:
     """VA users must have a VA row. Admin/auditor also get one so they can clock their own time."""
-    va = db.query(VA).filter(VA.user_id == user.id).first()
-    if va:
-        return va
-    if user.role == UserRole.va:
-        return None
-    if user.role not in (UserRole.admin, UserRole.auditor):
-        return None
-    from app.models import Currency
-    name = (user.display_name or user.email.split("@")[0]).strip() or "Team member"
-    va = VA(user_id=user.id, name=name, currency=Currency.PHP, is_active=True)
-    db.add(va)
-    db.commit()
-    db.refresh(va)
-    return va
+    from app.services.worker_profile import worker_profile_for
+
+    return worker_profile_for(db, user, None, create=user.role in (UserRole.admin, UserRole.auditor))
 
 
 def _issue_tokens(user: User, db: Session) -> TokenResponse:
@@ -157,11 +146,14 @@ def refresh(body: RefreshRequest, db: Annotated[Session, Depends(get_db)]):
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
-    va_id = UUID(payload["va_id"]) if payload.get("va_id") else None
+    token_va_id = UUID(payload["va_id"]) if payload.get("va_id") else None
     name = user.display_name or user.email.split("@")[0]
-    if va_id:
-        va = db.query(VA).filter(VA.id == va_id).first()
-        name = va.name if va else name
+    va = _ensure_worker_profile(db, user) if user.role in (UserRole.admin, UserRole.auditor) else (
+        db.query(VA).filter(VA.id == token_va_id, VA.user_id == user.id).first() if token_va_id else db.query(VA).filter(VA.user_id == user.id).first()
+    )
+    va_id = va.id if va else None
+    if va:
+        name = va.name
 
     impersonated_by = UUID(payload["impersonated_by"]) if payload.get("impersonated_by") else None
     impersonator_name = None
@@ -204,14 +196,18 @@ def impersonate_user(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found or archived")
     if target.role == UserRole.admin:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot switch into another administrator account")
-    va_id = None
     name = target.display_name or target.email.split("@")[0]
     if target.role == UserRole.va:
         va = db.query(VA).filter(VA.user_id == target.id).first()
         if not va:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="VA profile not found for this user")
-        va_id = va.id
-        name = va.name
+    else:
+        # Project Managers keep a worker row for their own timesheet. Use theirs, not the admin's.
+        va = _ensure_worker_profile(db, target)
+        if not va:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Worker profile not found. Sign out and back in.")
+    va_id = va.id
+    name = va.name
     admin_name = current.user.display_name or current.user.email
     payload = create_token_payload(target.id, target.role.value, va_id, impersonated_by=current.user.id)
     return TokenResponse(

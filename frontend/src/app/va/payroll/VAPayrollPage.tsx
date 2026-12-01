@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input, Label, Select } from "@/components/ui/input"
 import { StatCard } from "@/components/magicui/stat-card"
-import { cn, formatCurrency, formatDate, formatInvoiceDate, localISODate, payrollPdfFilename } from "@/lib/utils"
+import { halfMonthRange, manilaCalendarDate } from "@/lib/payrollPeriod"
+import { cn, formatCurrency, formatDate, formatInvoiceDate, payrollPdfFilename } from "@/lib/utils"
 import { VA_USD_PHP_STORAGE_KEY, initialRateInput, isUsdPaid, parseUsdPhpRate, pesoEstimatePlan } from "@/lib/pesoEstimate"
 import { VAEarningsDocument } from "@/components/pdf/VAEarningsDocument"
 import { PdfPreviewModal } from "@/components/pdf-viewer/PdfPreviewModal"
@@ -162,26 +163,17 @@ function WeekedEntries({
   )
 }
 
-function defaultRange() {
-  const now = new Date()
-  const mid = 15
-  if (now.getDate() <= mid) {
-    return {
-      from: localISODate(new Date(now.getFullYear(), now.getMonth(), 1)),
-      to: localISODate(new Date(now.getFullYear(), now.getMonth(), mid)),
-    }
-  }
-  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0)
-  return {
-    from: localISODate(new Date(now.getFullYear(), now.getMonth(), mid + 1)),
-    to: localISODate(last),
-  }
+/** The payroll half that contains today in Asia/Manila. The second half starts on the 16th, not the 15th. */
+export function defaultTimesheetRange(now = new Date()) {
+  const today = manilaCalendarDate(now)
+  const which = today.getDate() <= 15 ? "first_half" : "second_half"
+  return halfMonthRange(which, now)
 }
 
 export function VAPayrollPage() {
   const qc = useQueryClient()
   const isManager = getAuthUser()?.role === "auditor"
-  const defaults = useMemo(() => defaultRange(), [])
+  const defaults = useMemo(() => defaultTimesheetRange(), [])
   const [dateFrom, setDateFrom] = useState(defaults.from)
   const [dateTo, setDateTo] = useState(defaults.to)
   const [year, setYear] = useState(new Date().getFullYear())
@@ -422,8 +414,8 @@ export function VAPayrollPage() {
         </div>
 
         <div className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div><Label>From</Label><Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></div>
-          <div><Label>To</Label><Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></div>
+          <div><Label htmlFor="timesheet-from">From</Label><Input id="timesheet-from" aria-label="From" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></div>
+          <div><Label htmlFor="timesheet-to">To</Label><Input id="timesheet-to" aria-label="To" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></div>
           <div className="flex items-end">
             <Button
               variant="gold"

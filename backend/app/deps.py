@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import decode_token
 from app.database import get_db
-from app.models import User, UserRole, VA
+from app.models import User, UserRole
+from app.services.worker_profile import worker_profile_for
 
 security = HTTPBearer()
 
@@ -48,9 +49,12 @@ def get_current_user(
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
-    va_id = UUID(payload["va_id"]) if payload.get("va_id") else None
+    token_va_id = UUID(payload["va_id"]) if payload.get("va_id") else None
     impersonated_by = UUID(payload["impersonated_by"]) if payload.get("impersonated_by") else None
-    return CurrentUser(user=user, va_id=va_id, impersonated_by=impersonated_by)
+    # Read the row for the token subject. Do not create one on every request, and
+    # do not use impersonated_by: that is the admin, not the person on screen.
+    profile = worker_profile_for(db, user, token_va_id, create=False)
+    return CurrentUser(user=user, va_id=profile.id if profile else None, impersonated_by=impersonated_by)
 
 
 def require_admin(current: Annotated[CurrentUser, Depends(get_current_user)]) -> CurrentUser:
@@ -66,10 +70,17 @@ def require_admin_or_auditor(current: Annotated[CurrentUser, Depends(get_current
     return current
 
 
-def require_va(current: Annotated[CurrentUser, Depends(get_current_user)]) -> CurrentUser:
+def require_va(
+    current: Annotated[CurrentUser, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> CurrentUser:
     """Personal worker access: Virtual Assistants, or admin/auditor tracking their own hours."""
+    if current.va_id is None and current.role in (UserRole.admin, UserRole.auditor):
+        profile = worker_profile_for(db, current.user, None, create=True)
+        if profile is not None:
+            current.va_id = profile.id
     if not current.va_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Worker profile not found — sign out and back in")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Worker profile not found. Sign out and back in.")
     if current.role == UserRole.va:
         return current
     if current.role in (UserRole.admin, UserRole.auditor):

@@ -395,7 +395,7 @@ export function PayrollPage() {
   const [markPaidError, setMarkPaidError] = useState("")
   const [pdfError, setPdfError] = useState("")
   const [searchParams] = useSearchParams()
-  const [reviewTimesheetId, setReviewTimesheetId] = useState<string | null>(null)
+  const [openSheetId, setOpenSheetId] = useState<string | null>(null)
   const [returnVa, setReturnVa] = useState<PayrollVA | null>(null)
   const [returnNote, setReturnNote] = useState("")
   const [payReview, setPayReview] = useState<PayrollVA | null>(null)
@@ -428,15 +428,15 @@ export function PayrollPage() {
 
   useEffect(() => {
     const id = searchParams.get("timesheet")
-    if (!id) return
-    const inline = pendingSheets.some((s) => s.id === id)
-    if (inline) {
-      setReviewTimesheetId(null)
-      document.getElementById(`timesheet-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
-    } else {
-      setReviewTimesheetId(id)
-    }
-  }, [searchParams, pendingSheets])
+    if (id) setOpenSheetId(id)
+  }, [searchParams])
+  // One submitted timesheet used to stay open for every VA. With several waiting,
+  // open none until she clicks. A single waiting timesheet can stay on screen.
+  const shownSheetId = openSheetId ?? (pendingSheets.length === 1 ? pendingSheets[0].id : null)
+  const openTimesheet = (nextVaId: string, timesheetId: string | null) => {
+    setOpenVa(nextVaId)
+    setOpenSheetId(timesheetId)
+  }
 
   // Auto-computes whenever a filter changes — no Calculate button needed
   const requestWindow = payrollRequestWindow(period, dateFrom, dateTo)
@@ -482,9 +482,13 @@ export function PayrollPage() {
     if (!payroll.vas.some((va) => va.va_id === openVa)) setOpenVa("")
   }, [payroll, openVa])
   useEffect(() => {
+    if (openSheetId) {
+      document.getElementById(`timesheet-${openSheetId}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+      return
+    }
     if (!openVa) return
     document.getElementById("va-week-detail")?.scrollIntoView({ behavior: "smooth", block: "start" })
-  }, [openVa])
+  }, [openVa, openSheetId])
   const { data: runs = [] } = useQuery({
     queryKey: ["payroll-runs"],
     queryFn: () => apiFetch<PayrollRun[]>("/payroll/runs"),
@@ -875,7 +879,17 @@ export function PayrollPage() {
                   va.timesheet_submitted && va.timesheet_status !== "reviewed" && "border-amber-300 ring-2 ring-amber-200/60",
                 )}
               >
-                <button className="w-full text-left" onClick={() => setOpenVa(openVa === va.va_id ? "" : va.va_id)}>
+                <button
+                  className="w-full text-left"
+                  onClick={() => {
+                    if (openVa === va.va_id) {
+                      setOpenVa("")
+                      setOpenSheetId(null)
+                      return
+                    }
+                    openTimesheet(va.va_id, va.timesheet_id || null)
+                  }}
+                >
                   <div className="flex items-start gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-extrabold text-primary">{initials(va.va_name)}</span>
                     <span className="min-w-0 flex-1">
@@ -932,7 +946,7 @@ export function PayrollPage() {
                     aria-expanded={openVa === va.va_id}
                     aria-controls="va-week-detail"
                     aria-label={`View timesheet for ${va.va_name}`}
-                    onClick={() => setOpenVa(va.va_id)}
+                    onClick={() => openTimesheet(va.va_id, va.timesheet_id || null)}
                   >
                     <ClipboardCheck className="h-3.5 w-3.5" /> View timesheet
                   </Button>
@@ -1086,19 +1100,39 @@ export function PayrollPage() {
                 <h2 className="font-display text-base font-bold text-amber-950">
                   {pendingSheets.length} timesheet{pendingSheets.length === 1 ? "" : "s"} waiting for review
                 </h2>
-                <p className="text-xs text-amber-900/80">Every log is listed here, before Approve. Nothing to open or download. The payslip stays locked until approved.</p>
+                <p className="text-xs text-amber-900/80">Choose a VA to open that submitted timesheet. The payslip stays locked until it is approved.</p>
               </div>
             </div>
-            <div className="space-y-4">
+            <div className="space-y-2">
               {pendingSheets.map((s) => (
-                <TimesheetReviewPanel
+                <button
                   key={s.id}
-                  timesheetId={s.id}
+                  type="button"
+                  aria-pressed={shownSheetId === s.id}
+                  aria-label={`Open submitted timesheet for ${s.va_name || "VA"}`}
+                  className={cn(
+                    "flex min-h-11 w-full flex-col items-start rounded-xl border bg-white px-3 py-2 text-left",
+                    shownSheetId === s.id ? "border-primary ring-2 ring-primary/25" : "border-amber-200 hover:bg-amber-100/60",
+                  )}
+                  onClick={() => openTimesheet(s.va_id, s.id)}
+                >
+                  <span className="text-sm font-bold">{s.va_name || "VA"}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {formatDate(s.period_start)} to {formatDate(s.period_end)} · {s.total_hours} hrs · Submitted
+                  </span>
+                </button>
+              ))}
+            </div>
+            {shownSheetId && (
+              <div className="mt-4">
+                <TimesheetReviewPanel
+                  key={shownSheetId}
+                  timesheetId={shownSheetId}
                   variant="inline"
                   payPeriod={payroll ? { start: payroll.period_start, end: payroll.period_end } : undefined}
                 />
-              ))}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1300,13 +1334,6 @@ export function PayrollPage() {
         </div>
       )}
 
-      {reviewTimesheetId && (
-        <TimesheetReviewPanel
-          timesheetId={reviewTimesheetId}
-          payPeriod={payroll ? { start: payroll.period_start, end: payroll.period_end } : undefined}
-          onClose={() => setReviewTimesheetId(null)}
-        />
-      )}
       <PdfPreviewModal blob={pdfBlob} filename={pdfFilename} onClose={() => setPdfBlob(null)} />
       {payslipHtml && (
         <PayslipPaperModal html={payslipHtml} filename={pdfFilename} onClose={() => setPayslipHtml(null)} />

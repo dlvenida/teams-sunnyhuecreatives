@@ -231,6 +231,11 @@ class PaydayApiTests(unittest.TestCase):
         self.assertEqual(created.status_code, 201, created.text)
         self.run_ids.append(created.json()["id"])
         self.assertEqual(Decimal(str(created.json()["usd_php_rate"])), Decimal("63.92"))
+        # Earnings uses the day the money was paid, not the work period.
+        # Pin that day inside November so the check does not depend on today's date.
+        paid = self.db.query(PayrollRun).filter(PayrollRun.id == created.json()["id"]).one()
+        paid.paid_at = datetime(2026, 11, 16, 12, tzinfo=timezone.utc)
+        self.db.commit()
 
         seen = self._finance(date(2026, 11, 1), date(2026, 11, 30), rate="50")
         self.assertEqual(seen["va_payroll"]["usd"], "10.00")

@@ -49,7 +49,14 @@ from app.schemas import (
 from app.services.log_display import approval_task_label, log_task_name
 from app.services.billing import get_week_period
 from app.services.notifications import push, va_user_id
-from app.services.payroll_calendar import calendar_half, filter_logs_in_pay_period, manila_today, period_lookup_keys, snap_payroll_period
+from app.services.payroll_calendar import (
+    calendar_half,
+    filter_logs_in_pay_period,
+    manila_today,
+    period_lookup_keys,
+    snap_payroll_period,
+    timesheet_covers_window,
+)
 from app.services.package_overrides import (
     describe_package_review,
     effective_package_amount,
@@ -151,17 +158,21 @@ def calculate_payroll(
         prev = runs.get(r.va_id)
         if not prev or (r.period_start == period_start and r.period_end == period_end):
             runs[r.va_id] = r
-    # Match timesheets that overlap the selected payroll window (not only exact dates),
-    # so a VA submit for Oct 1–15 still appears when admin views a nearby custom range.
-    overlapping_sheets = (
-        db.query(TimesheetSubmission)
-        .options(joinedload(TimesheetSubmission.va).joinedload(VA.user))
-        .filter(
-            TimesheetSubmission.period_start <= period_end,
-            TimesheetSubmission.period_end >= period_start,
+    # Match this pay half, including a timesheet saved as the day before (Nov 15 to Nov 29
+    # is Nov 16 to Nov 30). Project Managers use the same worker row as their hours.
+    overlapping_sheets = [
+        row
+        for row in (
+            db.query(TimesheetSubmission)
+            .options(joinedload(TimesheetSubmission.va).joinedload(VA.user))
+            .filter(
+                TimesheetSubmission.period_start <= period_end + timedelta(days=1),
+                TimesheetSubmission.period_end >= period_start - timedelta(days=1),
+            )
+            .all()
         )
-        .all()
-    )
+        if timesheet_covers_window(row.period_start, row.period_end, period_start, period_end)
+    ]
     if body.va_id:
         overlapping_sheets = [t for t in overlapping_sheets if t.va_id == body.va_id]
     sheets: dict = {}

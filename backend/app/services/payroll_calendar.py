@@ -70,6 +70,26 @@ def snap_payroll_period(start: date, end: date) -> tuple[date, date]:
     return start, end
 
 
+def timesheet_covers_window(period_start: date, period_end: date, window_start: date, window_end: date) -> bool:
+    """True when a saved timesheet is this pay window, including the one-day-early form.
+
+    Nov 15 to Nov 29 is the same half as Nov 16 to Nov 30. A Project Manager's
+    submission has to count on her card the same way a VA's does.
+    """
+    saved = {(period_start, period_end), snap_payroll_period(period_start, period_end)}
+    window = {(window_start, window_end), snap_payroll_period(window_start, window_end)}
+    if saved & window:
+        return True
+    if saved & period_lookup_keys(window_start, window_end):
+        return True
+    if window & period_lookup_keys(period_start, period_end):
+        return True
+    for start, end in saved:
+        if start <= window_end and end >= window_start:
+            return True
+    return False
+
+
 def period_lookup_keys(start: date, end: date) -> set[tuple[date, date]]:
     """Canonical period plus the one-day-early form already stored on some timesheets."""
     snapped = snap_payroll_period(start, end)
